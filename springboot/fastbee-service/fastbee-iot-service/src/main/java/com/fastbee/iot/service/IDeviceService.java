@@ -32,6 +32,15 @@ public interface IDeviceService
     public Device selectDeviceByDeviceId(Long deviceId);
 
     /**
+     * 查询设备（按所有者/租户校验权限），供对外按ID查询的接口使用，防止越权访问。
+     * Query a device by id enforcing owner/tenant scope, for externally reachable by-id reads.
+     *
+     * @param deviceId 设备主键
+     * @return 设备
+     */
+    public Device selectDeviceByDeviceIdWithAuth(Long deviceId);
+
+    /**
      * 查询设备统计信息
      *
      * @return 设备

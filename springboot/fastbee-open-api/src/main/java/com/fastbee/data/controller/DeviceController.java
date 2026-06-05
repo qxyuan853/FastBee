@@ -131,7 +131,8 @@ public class DeviceController extends BaseController
     @ApiOperation("获取设备详情")
     public AjaxResult getInfo(@PathVariable("deviceId") Long deviceId)
     {
-        return AjaxResult.success(deviceService.selectDeviceByDeviceId(deviceId));
+        // Use the owner/tenant-scoped read so a user cannot fetch another tenant's device by enumerable id.
+        return AjaxResult.success(deviceService.selectDeviceByDeviceIdWithAuth(deviceId));
     }
 
     /**

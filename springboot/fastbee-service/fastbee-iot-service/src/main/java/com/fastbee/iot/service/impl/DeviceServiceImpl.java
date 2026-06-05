@@ -101,6 +101,35 @@ public class DeviceServiceImpl implements IDeviceService {
 
 
     /**
+     * Verify that the current login user is allowed to access the given device, scoped by owner/tenant.
+     * FastBee scopes tenants manually in-service (no global tenant interceptor), so by-id reads must apply
+     * the same scoping the list/statistic/delete methods use: a general user may only access its own device
+     * (user_id), a tenant user only devices of its tenant (tenant_id); other roles (admin) are unrestricted.
+     */
+    private void checkDeviceAccess(Device device) {
+        if (device == null) {
+            return;
+        }
+        SysUser user = getLoginUser().getUser();
+        List<SysRole> roles = user.getRoles();
+        boolean isGeneralUser = false;
+        boolean isTenantUser = false;
+        for (SysRole role : roles) {
+            if ("general".equals(role.getRoleKey())) {
+                isGeneralUser = true;
+            } else if ("tenant".equals(role.getRoleKey())) {
+                isTenantUser = true;
+            }
+        }
+        if (isGeneralUser && (device.getUserId() == null || device.getUserId().longValue() != user.getUserId())) {
+            throw new ServiceException("No permission to access this device");
+        }
+        if (isTenantUser && (device.getTenantId() == null || device.getTenantId().longValue() != user.getUserId())) {
+            throw new ServiceException("No permission to access this device");
+        }
+    }
+
+    /**
      * 查询设备
      *
      * @param deviceId 设备主键
@@ -127,6 +156,21 @@ public class DeviceServiceImpl implements IDeviceService {
             device.setSubDeviceList(subDeviceList);
         }
         return device;
+    }
+
+    /**
+     * Query a device by id for the current user, enforcing owner/tenant scope.
+     * Used by the externally reachable by-id read endpoint to prevent cross-tenant access (IDOR),
+     * while leaving the internal selectDeviceByDeviceId callers unchanged.
+     *
+     * @param deviceId 设备主键
+     * @return 设备
+     */
+    @Override
+    public Device selectDeviceByDeviceIdWithAuth(Long deviceId) {
+        Device device = deviceMapper.selectDeviceByDeviceId(deviceId);
+        checkDeviceAccess(device);
+        return selectDeviceByDeviceId(deviceId);
     }
 
     /**
@@ -1237,6 +1281,10 @@ public class DeviceServiceImpl implements IDeviceService {
      */
     @Override
     public DeviceMqttConnectVO getMqttConnectData(Long deviceId) {
+        // Enforce owner/tenant scope before returning the broker credentials. The mapper resolves the MQTT
+        // config by device_id only; without this check any authenticated user could read another tenant's
+        // mqtt_account/mqtt_password/mqtt_secret and impersonate the device on the broker.
+        checkDeviceAccess(deviceMapper.selectDeviceByDeviceId(deviceId));
         DeviceMqttConnectVO connectVO = new DeviceMqttConnectVO();
         DeviceMqttVO deviceMqttVO = deviceMapper.selectMqttConnectData(deviceId);
         if (deviceMqttVO == null) {
